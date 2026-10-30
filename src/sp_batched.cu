@@ -54,6 +54,9 @@ __global__ void sp_sweep_kernel(const DevParams DP,
 
     __shared__ double phi[NMAX], phi_new[NMAX], n_arr[NMAX];
     __shared__ double dH[2][MMAX], eH[2][MMAX];
+    __shared__ double e2[2][MMAX];   // squared Hamiltonian off-diagonals
+    __shared__ double glo[2], ghi[2]; // per-valley Gershgorin bounds
+    __shared__ double pcp[MMAX], pm[MMAX], pe[MMAX]; // cached Poisson factor
     __shared__ double psiS[8][NMAX];
     __shared__ double Nsub[8], Esub[8];
     __shared__ double scr[4][3][MMAX]; // inverse-iteration waves; Poisson reuses row 0
@@ -61,6 +64,16 @@ __global__ void sp_sweep_kernel(const DevParams DP,
 
     for (int j = tid; j < N; j += nthr) phi[j] = vg;
     if (tid == 0) { s_conv = 0; s_it = 0; }
+    __syncthreads();
+
+    // The Poisson matrix is constant for a fixed eps_h: build and factor
+    // once; per iteration only the RHS changes. scr rows are free scratch
+    // until the first inverse-iteration wave.
+    if (tid == 0) {
+        sp::poisson_matrix(P, eps_h, scr[0][0], scr[0][1]);
+        sp::thomas_factor(scr[0][0], scr[0][1], M, pcp, pm);
+        for (int i = 0; i < M - 1; ++i) pe[i] = scr[0][1][i];
+    }
     __syncthreads();
 
     double alpha_eff = P.alpha, prev_delta = 0.0; // used by thread 0 only
@@ -78,9 +91,20 @@ __global__ void sp_sweep_kernel(const DevParams DP,
                 }
             }
             __syncthreads();
+            // Sturm hoist: square the off-diagonals and bracket the spectrum
+            // once per Hamiltonian, not once per eigenvalue.
+            for (int i = tid; i < M - 1; i += nthr) {
+                e2[0][i] = eH[0][i] * eH[0][i];
+                e2[1][i] = eH[1][i] * eH[1][i];
+            }
+            __syncthreads();
+            if (tid < 2)
+                sp::gershgorin_bounds(dH[tid], eH[tid], M, &glo[tid], &ghi[tid]);
+            __syncthreads();
             if (tid < 2 * P.nsub) { // one eigenvalue bracket per thread
                 int g = tid / P.nsub, k = tid % P.nsub;
-                double lam = sp::find_eigen(dH[g], eH[g], M, k);
+                double lam = sp::find_eigen_bounded(dH[g], e2[g], M, k,
+                                                    glo[g], ghi[g]);
                 Esub[tid] = lam;
                 Nsub[tid] = 2.0 * DP.gv[g] * P.C2D * DP.mdos[g] *
                             sp::fermilog((P.EF - lam) / P.kT);
@@ -111,18 +135,10 @@ __global__ void sp_sweep_kernel(const DevParams DP,
         }
         __syncthreads();
 
-        if (tid == 0) { // Poisson: serial Thomas in-block (M = 159, negligible)
-            double idz2 = 1.0 / (P.dz * P.dz);
-            for (int i = 0; i < M; ++i) {
-                int j = i + 1;
-                dH[0][i] = (eps_h[j-1] + eps_h[j]) * idz2;
-                if (i < M - 1) eH[0][i] = -eps_h[j] * idz2;
-                scr[0][2][i] = -sp::QE0 * n_arr[j];
-            }
-            scr[0][2][0]   += eps_h[0]   * idz2 * vg;
-            scr[0][2][M-1] += eps_h[N-2] * idz2 * vg;
-            sp::thomas_sym(dH[0], eH[0], scr[0][2], M, scr[0][0], scr[0][1],
-                           &phi_new[1]);
+        if (tid == 0) { // Poisson: serial factored Thomas in-block (M = 159)
+            sp::poisson_rhs(P, eps_h, n_arr, vg, scr[0][2]);
+            sp::thomas_solve_factored(pe, pcp, pm, scr[0][2], M, scr[0][1],
+                                      &phi_new[1]);
             phi_new[0] = vg;
             phi_new[N-1] = vg;
             double delta = 0.0;
@@ -223,9 +239,12 @@ int main(int argc, char** argv) {
     std::vector<double> vg_list(npts);
     std::vector<int> frame_slot(npts, -1);
     int nframes = 0;
+    const bool want_frames = !frames_dir.empty();
     for (int i = 0; i < npts; ++i) {
         vg_list[i] = vg_min + i * vg_step;
-        if (frame_every > 0 && i % frame_every == 0) frame_slot[i] = nframes++;
+        // No --frames: no slots, no frames allocation, no copyback.
+        if (want_frames && frame_every > 0 && i % frame_every == 0)
+            frame_slot[i] = nframes++;
     }
 
     DevParams DP;

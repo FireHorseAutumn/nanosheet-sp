@@ -75,18 +75,52 @@ SP_HD inline int sturm_count(const double* d, const double* e, int M, double lam
     return cnt;
 }
 
-// k-th smallest eigenvalue (0-based) by Sturm bisection from Gershgorin
-// bounds; fixed 80 iterations -> deterministic, ~1e-15 relative accuracy.
-SP_HD inline double find_eigen(const double* d, const double* e, int M, int k) {
-    double lo = d[0], hi = d[0];
+// Same Sturm count with precomputed squared off-diagonals (e2[i] = e[i]*e[i]).
+// Bitwise identical to sturm_count: e2[i-1] IS e[i-1]*e[i-1], one multiply.
+SP_HD inline int sturm_count_sq(const double* d, const double* e2, int M, double lam) {
+    double q = d[0] - lam;
+    int cnt = (q < 0.0) ? 1 : 0;
+    for (int i = 1; i < M; ++i) {
+        double qq = q;
+        if (fabs(qq) < 1e-290) qq = (qq < 0.0) ? -1e-290 : 1e-290;
+        q = (d[i] - lam) - e2[i-1] / qq;
+        if (q < 0.0) ++cnt;
+    }
+    return cnt;
+}
+
+// Gershgorin bounds of the symmetric tridiagonal (d, e), widened by 1.
+// One Hamiltonian's bounds serve every requested eigenvalue.
+SP_HD inline void gershgorin_bounds(const double* d, const double* e, int M,
+                                    double* lo, double* hi) {
+    double l = d[0], h = d[0];
     for (int i = 0; i < M; ++i) {
         double r = 0.0;
         if (i > 0)     r += fabs(e[i-1]);
         if (i < M - 1) r += fabs(e[i]);
-        lo = fmin(lo, d[i] - r);
-        hi = fmax(hi, d[i] + r);
+        l = fmin(l, d[i] - r);
+        h = fmax(h, d[i] + r);
     }
-    lo -= 1.0; hi += 1.0;
+    *lo = l - 1.0; *hi = h + 1.0;
+}
+
+// k-th smallest eigenvalue (0-based) by Sturm bisection inside precomputed
+// bounds, against precomputed squared off-diagonals; fixed 80 iterations ->
+// deterministic, ~1e-15 relative accuracy. Bitwise identical to find_eigen.
+SP_HD inline double find_eigen_bounded(const double* d, const double* e2, int M,
+                                       int k, double lo, double hi) {
+    for (int it = 0; it < 80; ++it) {
+        double mid = 0.5 * (lo + hi);
+        if (sturm_count_sq(d, e2, M, mid) >= k + 1) hi = mid; else lo = mid;
+    }
+    return 0.5 * (lo + hi);
+}
+
+// k-th smallest eigenvalue (0-based) by Sturm bisection from Gershgorin
+// bounds; fixed 80 iterations -> deterministic, ~1e-15 relative accuracy.
+SP_HD inline double find_eigen(const double* d, const double* e, int M, int k) {
+    double lo, hi;
+    gershgorin_bounds(d, e, M, &lo, &hi);
     for (int it = 0; it < 80; ++it) {
         double mid = 0.5 * (lo + hi);
         if (sturm_count(d, e, M, mid) >= k + 1) hi = mid; else lo = mid;
@@ -106,6 +140,31 @@ SP_HD inline void thomas_sym(const double* d, const double* e, const double* b,
         if (i < n - 1) cp[i] = e[i] / m;
         dp[i] = (b[i] - e[i-1] * dp[i-1]) / m;
     }
+    x[n-1] = dp[n-1];
+    for (int i = n - 2; i >= 0; --i) x[i] = dp[i] - cp[i] * x[i+1];
+}
+
+// Factor/solve split for a matrix that is solved many times: thomas_factor
+// precomputes the elimination coefficients cp and pivots m once;
+// thomas_solve_factored retains only the per-RHS work. Bitwise identical to
+// thomas_sym on the same matrix — m[0] = d[0], and every m and cp is the
+// same arithmetic in the same order; the solve still divides by m.
+SP_HD inline void thomas_factor(const double* d, const double* e, int n,
+                                double* cp, double* m) {
+    cp[0] = e[0] / d[0];
+    m[0] = d[0];
+    for (int i = 1; i < n; ++i) {
+        m[i] = d[i] - e[i-1] * cp[i-1];
+        if (i < n - 1) cp[i] = e[i] / m[i];
+    }
+}
+
+SP_HD inline void thomas_solve_factored(const double* e, const double* cp,
+                                        const double* m, const double* b, int n,
+                                        double* dp, double* x) {
+    dp[0] = b[0] / m[0];
+    for (int i = 1; i < n; ++i)
+        dp[i] = (b[i] - e[i-1] * dp[i-1]) / m[i];
     x[n-1] = dp[n-1];
     for (int i = n - 2; i >= 0; --i) x[i] = dp[i] - cp[i] * x[i+1];
 }
@@ -173,22 +232,40 @@ SP_HD inline void inverse_iter(const double* d, const double* e, int M, double l
 }
 
 // Poisson: -d/dz[eps_r dz/dz phi] = -QE0*n (n in nm^-3), phi(0)=phi(N-1)=vg.
-// Solves on interior points; phi_new[0..N-1] filled including boundaries.
-// Scratch: d, e, b, cp, dp (M each).
-SP_HD inline void poisson_solve(const Params& P, const double* eps_h,
-                                const double* n_nm3, double vg,
-                                double* d, double* e, double* b,
-                                double* cp, double* dp, double* phi_new) {
+// Matrix is constant for a fixed eps_h: build once, factor once
+// (thomas_factor), then per SCF iteration only the RHS changes.
+
+SP_HD inline void poisson_matrix(const Params& P, const double* eps_h,
+                                 double* d, double* e) {
     int M = P.N - 2;
     double idz2 = 1.0 / (P.dz * P.dz);
     for (int i = 0; i < M; ++i) {
         int j = i + 1;
         d[i] = (eps_h[j-1] + eps_h[j]) * idz2;
         if (i < M - 1) e[i] = -eps_h[j] * idz2;
-        b[i] = -QE0 * n_nm3[j];
     }
+}
+
+SP_HD inline void poisson_rhs(const Params& P, const double* eps_h,
+                              const double* n_nm3, double vg, double* b) {
+    int M = P.N - 2;
+    double idz2 = 1.0 / (P.dz * P.dz);
+    for (int i = 0; i < M; ++i)
+        b[i] = -QE0 * n_nm3[i + 1];
     b[0]   += eps_h[0]     * idz2 * vg;
     b[M-1] += eps_h[P.N-2] * idz2 * vg;
+}
+
+// One-shot solve (reference path and tests). Solves on interior points;
+// phi_new[0..N-1] filled including boundaries. Scratch: d, e, b, cp, dp (M
+// each).
+SP_HD inline void poisson_solve(const Params& P, const double* eps_h,
+                                const double* n_nm3, double vg,
+                                double* d, double* e, double* b,
+                                double* cp, double* dp, double* phi_new) {
+    int M = P.N - 2;
+    poisson_matrix(P, eps_h, d, e);
+    poisson_rhs(P, eps_h, n_nm3, vg, b);
     thomas_sym(d, e, b, M, cp, dp, &phi_new[1]);
     phi_new[0] = vg;
     phi_new[P.N-1] = vg;
@@ -221,11 +298,15 @@ struct Work {
     double* cp;      // M
     double* dp;      // M
     double* wb;      // M
+    double* e2;      // M — squared Hamiltonian off-diagonals (Sturm hoist)
+    double* pcp;     // M — cached Poisson Thomas elimination coefficients
+    double* pm;      // M — cached Poisson Thomas pivots
+    double* pe;      // M — Poisson off-diagonal (constant for fixed eps_h)
 };
 
 inline int work_doubles(int N, int nsub2 = 8) {
     int M = N - 2;
-    return 8 * M + nsub2 * N + N;
+    return 12 * M + nsub2 * N + N;
 }
 
 inline Work make_work(double* buf, int N, int nsub2 = 8) {
@@ -241,7 +322,11 @@ inline Work make_work(double* buf, int N, int nsub2 = 8) {
     W.b = p;  p += M;
     W.cp = p; p += M;
     W.dp = p; p += M;
-    W.wb = p;
+    W.wb = p; p += M;
+    W.e2 = p; p += M;
+    W.pcp = p; p += M;
+    W.pm = p; p += M;
+    W.pe = p;
     return W;
 }
 
@@ -264,6 +349,13 @@ inline int scf_solve(const Params& P, const double* Ec, const double* eps_h,
     int N = P.N, M = N - 2;
     for (int j = 0; j < N; ++j) phi[j] = vg;
 
+    // The Poisson matrix is constant for a fixed eps_h: build and factor it
+    // once (Hoisted I). dH[0]/eH[0] are free scratch until the first
+    // Hamiltonian build; the factor lives in pcp/pm/pe across the loop.
+    poisson_matrix(P, eps_h, W.dH[0], W.eH[0]);
+    thomas_factor(W.dH[0], W.eH[0], M, W.pcp, W.pm);
+    for (int i = 0; i < M - 1; ++i) W.pe[i] = W.eH[0][i];
+
     double E[8], Nsub[8];
     for (int s = 0; s < 8; ++s) { E[s] = 0.0; Nsub[s] = 0.0; }
     const double* minv[2] = {minv_h0, minv_h1};
@@ -275,9 +367,15 @@ inline int scf_solve(const Params& P, const double* Ec, const double* eps_h,
         if (model == MODEL_QUANTUM) {
             for (int g = 0; g < 2; ++g) {
                 build_hamiltonian(P, Ec, minv[g], phi, W.dH[g], W.eH[g]);
+                // Sturm hoist (H): square the off-diagonals and bracket the
+                // spectrum once per Hamiltonian, not once per eigenvalue.
+                for (int i = 0; i < M - 1; ++i)
+                    W.e2[i] = W.eH[g][i] * W.eH[g][i];
+                double glo, ghi;
+                gershgorin_bounds(W.dH[g], W.eH[g], M, &glo, &ghi);
                 for (int k = 0; k < P.nsub; ++k) {
                     int s = g * P.nsub + k;
-                    E[s] = find_eigen(W.dH[g], W.eH[g], M, k);
+                    E[s] = find_eigen_bounded(W.dH[g], W.e2, M, k, glo, ghi);
                     double* row = W.psi + s * N;
                     inverse_iter(W.dH[g], W.eH[g], M, E[s], P.dz, row + 1,
                                  W.b, W.cp, W.dp);
@@ -300,8 +398,10 @@ inline int scf_solve(const Params& P, const double* Ec, const double* eps_h,
                 n_out[j] = classical_n(P, Ec[j], phi[j]);
         }
 
-        poisson_solve(P, eps_h, n_out, vg, W.dH[0], W.eH[0], W.b, W.cp, W.dp,
-                      W.phi_new);
+        poisson_rhs(P, eps_h, n_out, vg, W.b);
+        thomas_solve_factored(W.pe, W.pcp, W.pm, W.b, M, W.dp, &W.phi_new[1]);
+        W.phi_new[0] = vg;
+        W.phi_new[N-1] = vg;
 
         double delta = 0.0;
         int node = 1;

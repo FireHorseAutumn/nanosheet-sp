@@ -35,17 +35,27 @@ def main():
     cq = q * np.gradient(nsq, vg)
     cc = q * np.gradient(nsc, vg)
 
-    # Vt shift: Vg offset between curves at fixed Ns, over the common range.
-    lo = max(nsq.min(), nsc.min()) * 3
-    hi = min(nsq.max(), nsc.max()) * 0.3
-    grid = np.logspace(np.log10(lo), np.log10(hi), 40)
-    vq = np.interp(np.log10(grid), np.log10(nsq), vg)
-    vc = np.interp(np.log10(grid), np.log10(nsc), vg)
-    shift = vq - vc
-    i_rep = np.argmin(np.abs(grid - 1e12))
-    print(f"Vt shift at Ns=1e12 cm^-2: {shift[i_rep]*1e3:.0f} mV; "
-          f"at Ns=1e13: {np.interp(13.0, np.log10(grid), shift)*1e3:.0f} mV; "
-          f"max over sweep: {shift.max()*1e3:.0f} mV")
+    # Vt shift: Vg offset between curves at fixed Ns. Reference densities are
+    # interpolated directly on the data; refuse a point outside the common
+    # range instead of letting np.interp clamp to an endpoint.
+    lo = max(nsq.min(), nsc.min())
+    hi = min(nsq.max(), nsc.max())
+    for t in (1e12, 1e13):
+        if not (lo < t < hi):
+            sys.exit(f"Ns={t:.0e} outside common range [{lo:.3e}, {hi:.3e}]")
+
+    def shift_at(t):
+        return float(np.interp(np.log10(t), np.log10(nsq), vg)
+                     - np.interp(np.log10(t), np.log10(nsc), vg))
+
+    s12, s13 = shift_at(1e12), shift_at(1e13)
+    grid = np.logspace(np.log10(lo), np.log10(hi), 200)
+    shift = (np.interp(np.log10(grid), np.log10(nsq), vg)
+             - np.interp(np.log10(grid), np.log10(nsc), vg))
+    imax = int(np.argmax(shift))
+    print(f"Vt shift at Ns=1e12 cm^-2: {s12*1e3:.2f} mV; "
+          f"at Ns=1e13: {s13*1e3:.2f} mV; "
+          f"max {shift[imax]*1e3:.2f} mV at Ns={grid[imax]:.2e}")
 
     fig, axes = plt.subplots(1, 2, figsize=(11, 4.5))
     ax = axes[0]
@@ -56,8 +66,9 @@ def main():
     ax.set_title("5 nm Si nanosheet: sheet charge vs gate bias")
     ax.grid(True, which="both", alpha=0.3)
     ax.legend()
-    ax.annotate(f"ΔV ≈ {shift[i_rep]*1e3:.0f} mV @ Ns=10$^{{12}}$ cm$^{{-2}}$",
-                xy=(vc[i_rep], 1e12), xytext=(vg.min() + 0.15, 3e12),
+    ax.annotate(f"ΔV ≈ {s12*1e3:.0f} mV @ Ns=10$^{{12}}$ cm$^{{-2}}$",
+                xy=(float(np.interp(np.log10(1e12), np.log10(nsc), vg)), 1e12),
+                xytext=(vg.min() + 0.15, 3e12),
                 arrowprops=dict(arrowstyle="->", color="0.3"), fontsize=10)
 
     ax = axes[1]

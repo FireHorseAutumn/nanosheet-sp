@@ -42,7 +42,7 @@ and frames by `1.998e-10` normalized.
    classical charge peaks at the interface. The Delta2/Delta4 subband ladders
    reflect the silicon valley masses and degeneracies.
 3. **Threshold-shift references:** the minimal undoped model gives
-   `Delta V=32.59 mV` near `Ns=10¹² cm⁻²` and `68.36 mV` near `10¹³ cm⁻²`.
+   `Delta V=33.24 mV` at `Ns=10¹² cm⁻²` and `89.44 mV` at `10¹³ cm⁻²`.
    These values are specific to the stated effective-mass model.
 
 ## Portability check

@@ -7,7 +7,7 @@ charge-density, and band-bending outputs.
 
 At this thickness, confinement splits the subbands and the 2D density of states
 replaces the 3D classical model. In the default undoped, effective-mass model,
-the quantum-versus-classical threshold shift is approximately 33–68 mV near the
+the quantum-versus-classical threshold shift is approximately 33–89 mV at the
 two reference sheet densities below.
 
 ## Implementation
@@ -55,8 +55,8 @@ Validated on 2026-11-08 with CUDA 13.2 on an RTX 5060 Laptop GPU:
   energies by `1.000e-11 eV`, and animation frames by `1.998e-10`
   normalized. `tools/cross_check.py` enforces tolerances of `1e-5` for sheet
   charge, `1e-9 eV` for energies, and `1e-8` for frames.
-- The quantum-versus-classical shift is 32.59 mV near `Ns=10¹² cm⁻²` and
-  68.36 mV near `Ns=10¹³ cm⁻²`.
+- The quantum-versus-classical shift is 33.24 mV at `Ns=10¹² cm⁻²` and
+  89.44 mV at `Ns=10¹³ cm⁻²`.
 - Quantum charge is 17.1–19.8% below classical charge for `Vg >= 0.34 V`, and
   17.1–66.3% below over the full default sweep.
 - The differential gate-charge capacitance `q·dNs/dVg` is approximately 15%

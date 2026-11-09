@@ -58,11 +58,18 @@ def main():
 
     if len(sys.argv) >= 4:
         import glob, os
+        ref_files = sorted(os.path.basename(p)
+                           for p in glob.glob(os.path.join(sys.argv[3], "frame_*.csv")))
+        gpu_files = sorted(os.path.basename(p)
+                           for p in glob.glob(os.path.join(sys.argv[4], "frame_*.csv")))
+        if ref_files != gpu_files:
+            print(f"MISMATCH: frame file sets differ "
+                  f"({len(ref_files)} ref vs {len(gpu_files)} gpu)")
+            ok = False
         worst = 0.0
-        for fr in sorted(glob.glob(os.path.join(sys.argv[3], "frame_*.csv"))):
-            fg = os.path.join(sys.argv[4], os.path.basename(fr))
-            a = np.loadtxt(fr, comments="#")
-            b = np.loadtxt(fg, comments="#")
+        for name in ref_files:
+            a = np.loadtxt(os.path.join(sys.argv[3], name), comments="#")
+            b = np.loadtxt(os.path.join(sys.argv[4], name), comments="#")
             denom = np.maximum(np.abs(a), 1.0)
             worst = max(worst, np.max(np.abs(a - b) / denom))
         print(f"frames: max rel diff = {worst:.3e} (tol 1e-8)")

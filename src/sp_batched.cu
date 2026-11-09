@@ -353,7 +353,9 @@ int main(int argc, char** argv) {
            1e3 * t_kernel, 1e3 * t_total);
     printf("  SCF: max iterations = %d, non-converged points = %d\n", max_it, nfail);
 
-    hipFree(d_vg); hipFree(d_Ec); hipFree(d_eps); hipFree(d_m0); hipFree(d_m1);
-    hipFree(d_slot); hipFree(d_out); if (d_frames) hipFree(d_frames);
+    HIP_CHECK(hipFree(d_vg)); HIP_CHECK(hipFree(d_Ec)); HIP_CHECK(hipFree(d_eps));
+    HIP_CHECK(hipFree(d_m0)); HIP_CHECK(hipFree(d_m1)); HIP_CHECK(hipFree(d_slot));
+    HIP_CHECK(hipFree(d_out));
+    if (d_frames) HIP_CHECK(hipFree(d_frames));
     return nfail ? 1 : 0;
 }

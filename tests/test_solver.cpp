@@ -278,8 +278,8 @@ int main() {
         CHECK(fabs(sp::H2_2M0 - 0.0380998211) / 0.0380998211 < 1e-9,
               "(g) hbar^2/(2 m0) = %.10f eV nm^2 (CODATA 0.0380998211)",
               sp::H2_2M0);
-        CHECK(fabs(sp::QE0 - 18.0951282) / 18.0951282 < 1e-9,
-              "(g) q/eps0 = %.10f V nm (CODATA 18.0951282)", sp::QE0);
+        CHECK(fabs(sp::QE0 - 18.09512818) / 18.09512818 < 1e-9,
+              "(g) q/eps0 = %.10f V nm (CODATA 18.09512818)", sp::QE0);
         CHECK(fabs(sp::KB_EV - 8.617333262145e-5) / 8.617333262145e-5 < 1e-12,
               "(g) kB = %.13e eV/K (exact SI 8.617333262145e-5)", sp::KB_EV);
         sp::Grid g = sp::make_grid(161, 8.0, 1.5, 5.0, 3.1, 300.0, 0.1, 500,

@@ -26,9 +26,9 @@
 
 namespace sp {
 
-constexpr double H2_2M0 = 0.0380998;       // hbar^2/(2 m0) [eV nm^2]
-constexpr double KB_EV  = 8.617333262e-5;  // Boltzmann constant [eV/K]
-constexpr double QE0    = 18.0951279;      // q/eps0 [V nm]
+constexpr double H2_2M0 = 0.0380998211;      // hbar^2/(2 m0) [eV nm^2]
+constexpr double KB_EV  = 8.617333262145e-5; // Boltzmann constant [eV/K]
+constexpr double QE0    = 18.09512818;       // q/eps0 [V nm]
 constexpr double PI     = 3.14159265358979323846;
 
 struct Params {

@@ -24,10 +24,10 @@ python3 tools/plot_curves.py data/results_ref.csv
 python3 tools/animate_bands.py data/frames_ref
 ```
 
-The verified 2026-10-17 regeneration converged at all 61 gate-bias points in
+The verified 2026-11-08 regeneration converged at all 61 gate-bias points in
 both models. Quantum sheet charge matched at stored precision; classical sheet
-charge differed by at most `8.882e-7` relative, energies by `1.000002e-12 eV`,
-and frames by `2.044846e-10` normalized.
+charge differed by at most `3.591e-7` relative, energies by `1.000e-11 eV`,
+and frames by `1.998e-10` normalized.
 
 ## Demo outputs
 

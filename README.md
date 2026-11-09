@@ -48,11 +48,11 @@ host/GPU artifacts. It does not regenerate those artifacts; see
 
 ## Results
 
-Validated on 2026-10-17 with CUDA 13.2 on an RTX 5060 Laptop GPU:
+Validated on 2026-11-08 with CUDA 13.2 on an RTX 5060 Laptop GPU:
 
 - Quantum sheet charge matches the host reference at stored CSV precision.
-- Classical sheet charge differs by at most `8.882e-7` relative, subband
-  energies by `1.000002e-12 eV`, and animation frames by `2.044846e-10`
+- Classical sheet charge differs by at most `3.591e-7` relative, subband
+  energies by `1.000e-11 eV`, and animation frames by `1.998e-10`
   normalized. `tools/cross_check.py` enforces tolerances of `1e-5` for sheet
   charge, `1e-9 eV` for energies, and `1e-8` for frames.
 - The quantum-versus-classical shift is 32.59 mV near `Ns=10¹² cm⁻²` and

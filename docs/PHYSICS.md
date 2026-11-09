@@ -7,7 +7,7 @@ The solver models the cross-section of a symmetric double-gate Si nanosheet:
 Both gates are held at Vg. The Fermi level is fixed at E_F=0, and the default
 gate sweep is -0.2 to +1.0 V. Units are eV, nm, and elementary charge q=1.
 Room temperature is T=300 K unless stated. The constant ħ²/(2m₀) is
-0.0380998 eV·nm².
+0.0380998211 eV·nm².
 
 ## Schrödinger equation
 

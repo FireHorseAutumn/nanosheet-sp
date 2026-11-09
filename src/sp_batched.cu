@@ -233,6 +233,10 @@ int main(int argc, char** argv) {
 
     sp::Grid g = sp::make_grid(161, 8.0, 1.5, 5.0, 3.1, 300.0, 0.1, 500,
                                1e-6, 4.0, 0.25, 4);
+    if (g.P.nsub != 4) { // two inverse-iteration waves of four assume nsub=4
+        fprintf(stderr, "sp_batched supports nsub=4 only\n");
+        return 2;
+    }
     const int N = g.P.N;
     int npts = (int)llround((vg_max - vg_min) / vg_step) + 1;
 

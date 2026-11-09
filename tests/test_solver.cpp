@@ -235,6 +235,138 @@ int main() {
               " (min ratio %.4f)", min_ratio);
     }
 
+    // (f) Gauss charge-flux consistency -------------------------------------
+    // The returned (phi, n) are an exact discrete Poisson pair: telescoping
+    // the tridiagonal rows over the symmetric stack gives
+    //   eps_h[0]*(phi[0]-phi[1])/dz = QE0 * (sum_j n_j dz) / 2
+    // at each gate. Exact to solver precision for any charge model, so it
+    // pins QE0, the boundary terms, and the nm/cm unit chain end to end
+    // (the manufactured Poisson check (a) cancels QE0 and cannot see these).
+    {
+        sp::Grid g = sp::make_grid(161, 8.0, 1.5, 5.0, 3.1, 300.0, 0.1, 500,
+                                   1e-6, 4.0, 0.25, 4);
+        const int N = g.P.N;
+        std::vector<double> wbuf(sp::work_doubles(N));
+        sp::Work W = sp::make_work(wbuf.data(), N);
+        for (double vg : {0.6, 1.0}) {
+            for (int model : {sp::MODEL_QUANTUM, sp::MODEL_CLASSICAL}) {
+                std::vector<double> phi(N), n(N), E(8), psi(8 * N);
+                double* po = model == sp::MODEL_QUANTUM ? psi.data() : nullptr;
+                int it; double ma;
+                int conv = sp::scf_solve(g.P, g.Ec.data(), g.eps_h.data(),
+                                         g.minv_h[0].data(), g.minv_h[1].data(),
+                                         model, vg, phi.data(), n.data(),
+                                         E.data(), po, W, &it, &ma);
+                double ns2 = 0.0;
+                for (int j = 0; j < N; ++j) ns2 += n[j];
+                ns2 *= g.P.dz; // nm^-2
+                double half = sp::QE0 * ns2 / 2.0;
+                double rl = fabs(g.eps_h[0] * (phi[0] - phi[1]) / g.P.dz
+                                 - half) / half;
+                double rr = fabs(-g.eps_h[N - 2] * (phi[N - 2] - phi[N - 1])
+                                 / g.P.dz - half) / half;
+                CHECK(conv && rl < 1e-9 && rr < 1e-9,
+                      "(f) Gauss flux == QE0*Ns/2, Vg=%.1f model=%d:"
+                      " rel resid L=%.2e R=%.2e", vg, model, rl, rr);
+            }
+        }
+    }
+
+    // (g) physical constants against independent CODATA 2018 values ---------
+    // (computed from hbar, m0, q, eps0, kB, not from this header)
+    {
+        CHECK(fabs(sp::H2_2M0 - 0.0380998211) / 0.0380998211 < 1e-9,
+              "(g) hbar^2/(2 m0) = %.10f eV nm^2 (CODATA 0.0380998211)",
+              sp::H2_2M0);
+        CHECK(fabs(sp::QE0 - 18.0951282) / 18.0951282 < 1e-9,
+              "(g) q/eps0 = %.10f V nm (CODATA 18.0951282)", sp::QE0);
+        CHECK(fabs(sp::KB_EV - 8.617333262145e-5) / 8.617333262145e-5 < 1e-12,
+              "(g) kB = %.13e eV/K (exact SI 8.617333262145e-5)", sp::KB_EV);
+        sp::Grid g = sp::make_grid(161, 8.0, 1.5, 5.0, 3.1, 300.0, 0.1, 500,
+                                   1e-6, 4.0, 0.25, 4);
+        CHECK(fabs(g.P.C2D - 5.3995969462e12) / 5.3995969462e12 < 1e-8,
+              "(g) C2D(300 K) = %.10e cm^-2 (CODATA 5.3995969462e12)",
+              g.P.C2D);
+        CHECK(fabs(g.P.NC - 2.7379442350e-2) / 2.7379442350e-2 < 1e-8,
+              "(g) NC(300 K) = %.10e nm^-3 (CODATA 2.7379442350e-2)", g.P.NC);
+    }
+
+    // (h) grid geometry: the Si slab must be exactly [1.5, 6.5] nm ----------
+    {
+        sp::Grid g = sp::make_grid(161, 8.0, 1.5, 5.0, 3.1, 300.0, 0.1, 500,
+                                   1e-6, 4.0, 0.25, 4);
+        int nsi = 0, first = -1, last = -1;
+        for (int j = 0; j < g.P.N; ++j)
+            if (g.Ec[j] == 0.0) { ++nsi; if (first < 0) first = j; last = j; }
+        double zf = first >= 0 ? g.z[first] : -1.0;
+        double zl = last >= 0 ? g.z[last] : -1.0;
+        CHECK(nsi == 101 && fabs(zf - 1.5) < 1e-12 && fabs(zl - 6.5) < 1e-12,
+              "(h) Si slab: %d Si points over [%.6f, %.6f] (expect 101 over"
+              " [1.5, 6.5])", nsi, zf, zl);
+        CHECK(fabs(g.P.dz - 0.05) < 1e-15, "(h) dz = %.17f (expect 0.05)",
+              g.P.dz);
+    }
+
+    // (i) iteration reporting on the non-converged path ----------------------
+    {
+        sp::Grid g = sp::make_grid(161, 8.0, 1.5, 5.0, 3.1, 300.0, 0.1,
+                                   /*max_iter=*/3, 1e-6, 4.0, 0.25, 4);
+        const int N = g.P.N;
+        std::vector<double> wbuf(sp::work_doubles(N));
+        sp::Work W = sp::make_work(wbuf.data(), N);
+        std::vector<double> phi(N), n(N);
+        int it = -1; double ma;
+        int conv = sp::scf_solve(g.P, g.Ec.data(), g.eps_h.data(),
+                                 g.minv_h[0].data(), g.minv_h[1].data(),
+                                 sp::MODEL_CLASSICAL, 0.6, phi.data(),
+                                 n.data(), nullptr, nullptr, W, &it, &ma);
+        CHECK(conv == 0 && it == 3,
+              "(i) max_iter=3 at Vg=0.6: conv=%d (expect 0), iters=%d"
+              " (expect 3, not max_iter+1)", conv, it);
+    }
+
+    // (j) out-of-contract nsub must be rejected, not silently overflowed ----
+    // E/Nsub hold 2*nsub <= 8 slots and psi has 8 rows; nsub=5 would write
+    // past them.
+    {
+        sp::Grid g = sp::make_grid(161, 8.0, 1.5, 5.0, 3.1, 300.0, 0.1, 500,
+                                   1e-6, 4.0, 0.25, /*nsub=*/5);
+        const int N = g.P.N;
+        std::vector<double> wbuf(sp::work_doubles(N));
+        sp::Work W = sp::make_work(wbuf.data(), N);
+        std::vector<double> phi(N), n(N);
+        int it = -1; double ma;
+        int conv = sp::scf_solve(g.P, g.Ec.data(), g.eps_h.data(),
+                                 g.minv_h[0].data(), g.minv_h[1].data(),
+                                 sp::MODEL_QUANTUM, 0.6, phi.data(), n.data(),
+                                 nullptr, nullptr, W, &it, &ma);
+        CHECK(conv == 0 && it == 0,
+              "(j) nsub=5 rejected: conv=%d, iters=%d (expect 0, 0)", conv, it);
+    }
+
+    // (k) the classical model must not leak stale wavefunctions into psi_out
+    {
+        sp::Grid g = sp::make_grid(161, 8.0, 1.5, 5.0, 3.1, 300.0, 0.1, 500,
+                                   1e-6, 4.0, 0.25, 4);
+        const int N = g.P.N;
+        std::vector<double> wbuf(sp::work_doubles(N));
+        sp::Work W = sp::make_work(wbuf.data(), N);
+        std::vector<double> phi(N), n(N), E(8), psi(8 * N);
+        int it; double ma;
+        // dirty the shared workspace with a quantum solve first
+        sp::scf_solve(g.P, g.Ec.data(), g.eps_h.data(), g.minv_h[0].data(),
+                      g.minv_h[1].data(), sp::MODEL_QUANTUM, 0.6, phi.data(),
+                      n.data(), E.data(), psi.data(), W, &it, &ma);
+        std::vector<double> psi_c(8 * N, -1.0);
+        std::vector<double> phc(N), nc(N);
+        sp::scf_solve(g.P, g.Ec.data(), g.eps_h.data(), g.minv_h[0].data(),
+                      g.minv_h[1].data(), sp::MODEL_CLASSICAL, 0.6, phc.data(),
+                      nc.data(), nullptr, psi_c.data(), W, &it, &ma);
+        double mx = 0.0;
+        for (double v : psi_c) mx = fmax(mx, fabs(v));
+        CHECK(mx == 0.0, "(k) classical psi_out is all zero (max %.3e)", mx);
+    }
+
     printf("%s (%d failure%s)\n", failures ? "TESTS FAILED" : "ALL TESTS PASSED",
            failures, failures == 1 ? "" : "s");
     return failures ? 1 : 0;

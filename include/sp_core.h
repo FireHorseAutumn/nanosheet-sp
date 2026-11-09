@@ -451,7 +451,9 @@ inline int scf_solve(const Params& P, const double* Ec, const double* eps_h,
         for (int s = 0; s < 8; ++s)
             for (int j = 0; j < N; ++j)
                 psi_out[s * N + j] = W.psi[s * N + j];
-    *iters_out = it;
+    // After a non-converged loop exit it == max_iter + 1; report the number
+    // of iterations actually run, matching the GPU kernel's s_it.
+    *iters_out = (it > P.max_iter) ? P.max_iter : it;
     return converged;
 }
 

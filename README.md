@@ -82,3 +82,13 @@ Si/SiO₂ barriers, and Boltzmann statistics for the classical comparison. It do
 not include sp³d⁵s* tight binding, non-parabolicity, strain, transport, or
 2D/3D gate-all-around corner effects. Results from this minimal model should not
 be presented as production-node threshold predictions.
+
+## Future directions / restart
+
+- **Activation:** resume only if the deferred INT-1 integration is explicitly
+  selected; the completed core needs no new physics for that study.
+- **Next artifact:** export a small Hamiltonian and build the missing adapter
+  for a KPM density-of-states comparison against this repo's Sturm reference.
+- **First gate:** the existing CTest suite and `DEMO.md` regeneration checks;
+  validate the exported spectrum against the Sturm reference before comparing
+  density-of-states results.

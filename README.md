@@ -1,31 +1,42 @@
 # nanosheet-sp
 
-Self-consistent 1D Schrödinger–Poisson solver for the cross-section of a
-symmetric double-gate Si nanosheet with an approximately 5 nm channel. The code
-compares classical and quantum charge–gate-voltage curves and writes subband,
-charge-density, and band-bending outputs.
+At a channel thickness near 5 nm, electrons in a silicon nanosheet do not follow the classical charge profile at the oxide interface. Quantum confinement moves charge into discrete subbands and changes the gate voltage needed to reach a given carrier density.
 
-At this thickness, confinement splits the subbands and the 2D density of states
-replaces the 3D classical model. In the default undoped, effective-mass model,
-the quantum-versus-classical threshold shift is approximately 33–68 mV near the
-two reference sheet densities below.
+This repository solves that problem in one spatial dimension. It couples Schrodinger's equation for the confined electron states with Poisson's equation for the electrostatic potential, iterating until charge and potential agree. A symmetric double-gate geometry makes the calculation small enough to inspect in detail.
 
-## Implementation
+The outputs include charge-versus-gate-voltage curves, subband energies, charge densities, band-bending frames, and differential gate-charge capacitance.
 
-- Sturm-sequence bisection for eigenvalues and inverse iteration with a Thomas
-  tridiagonal solve for eigenvectors; no external math-library solver
-- Adaptive self-consistent mixing with explicit convergence reporting
-- Serial host reference and a HIP-API GPU implementation with one thread block
-  per gate-bias point
-- FP64 numerical validation on an RTX 5060 Laptop GPU through the CUDA shim in
-  `include/hip_shim.h`
-- Compile-level HIP validation for `gfx942`; AMD runtime correctness and
-  performance have not been measured
+## Quantum versus classical charge
+
+In the default undoped, effective-mass model, the quantum calculation shifts the voltage needed to reach two reference sheet densities:
+
+| Sheet density | Quantum-classical voltage shift |
+|--:|--:|
+| `Ns=10^12 cm^-2` | 32.59 mV |
+| `Ns=10^13 cm^-2` | 68.36 mV |
+
+Quantum charge is `17.1%` to `19.8%` below classical charge for `Vg >= 0.34 V`, and `17.1%` to `66.3%` below it over the full default sweep. The differential gate-charge capacitance is approximately 15% lower in inversion. That last quantity is the slope `q*dNs/dVg`, not an independent extraction of a series quantum capacitor.
+
+All 61 gate-bias points converged in both models during the recorded cold regeneration. The [charge and capacitance plot](data/idvg_curves.png) and [band-bending animation](data/band_bending.gif) are committed for inspection without running a GPU.
+
+## Implementation and validation
+
+The serial host solver uses Sturm-sequence bisection for eigenvalues, inverse iteration for eigenvectors, and a Thomas tridiagonal solve. No external eigensolver is used in the numerical path. A HIP-API GPU version assigns one thread block per gate-bias point and is validated through the CUDA shim on an RTX 5060 Laptop.
+
+The committed host/GPU comparison found:
+
+- Quantum sheet charge equal at stored CSV precision.
+- Classical sheet charge relative difference at most `8.882e-7`.
+- Subband-energy difference at most `1.000002e-12 eV`.
+- Animation-frame difference at most `2.044846e-10` in normalized units.
+
+Additional tests cover analytic infinite-well limits, manufactured Thomas and Poisson solutions, charge normalization, eigenpair residuals, and convergence at every default bias point.
+
+The source also compiles for AMD `gfx942`. AMD runtime correctness and performance have not been measured.
 
 ## Build and test
 
-Requirements: CMake 3.20+, a CUDA toolchain, and Python 3 with NumPy. Plotting
-and animation also require Matplotlib and Pillow.
+Requires CMake 3.20+, a CUDA toolchain, and Python 3 with NumPy. Plotting and animation also require Matplotlib and Pillow.
 
 ```bash
 cmake -B build -DCMAKE_BUILD_TYPE=Release
@@ -33,62 +44,10 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-CTest runs the direct solver tests and `gpu_cross_check` against committed
-host/GPU artifacts. It does not regenerate those artifacts; see
-[`DEMO.md`](DEMO.md) for the regeneration sequence.
+CTest checks the solver and compares against committed host/GPU artifacts; it does not regenerate them. [DEMO.md](DEMO.md) gives the complete regeneration and plotting commands.
 
-## Numerical checks
+## Model limits and documentation
 
-- Tall-barrier eigenvalues approach the analytic infinite-well result within
-  finite-difference dispersion error.
-- Manufactured solutions check the Thomas and Poisson solvers.
-- Charge normalization and eigenpair residuals are checked directly.
-- Quantum sheet charge must be below classical sheet charge at fixed gate bias.
-- Every point in the default self-consistent sweep must converge.
+This is a 1D effective-mass model with an undoped channel, finite Si/SiO2 barriers, and Boltzmann statistics for the classical comparison. It omits atomistic tight binding, non-parabolicity, strain, transport, and 2D/3D corner effects. The voltage shifts are results of this minimal model, not production-node threshold predictions.
 
-## Results
-
-Validated on 2026-10-17 with CUDA 13.2 on an RTX 5060 Laptop GPU:
-
-- Quantum sheet charge matches the host reference at stored CSV precision.
-- Classical sheet charge differs by at most `8.882e-7` relative, subband
-  energies by `1.000002e-12 eV`, and animation frames by `2.044846e-10`
-  normalized. `tools/cross_check.py` enforces tolerances of `1e-5` for sheet
-  charge, `1e-9 eV` for energies, and `1e-8` for frames.
-- The quantum-versus-classical shift is 32.59 mV near `Ns=10¹² cm⁻²` and
-  68.36 mV near `Ns=10¹³ cm⁻²`.
-- Quantum charge is 17.1–19.8% below classical charge for `Vg >= 0.34 V`, and
-  17.1–66.3% below over the full default sweep.
-- The differential gate-charge capacitance `q·dNs/dVg` is approximately 15%
-  lower for the quantum curve in inversion. This quantity is not a standalone
-  extraction of a series quantum-capacitance element.
-- All 61 gate-bias points converged in both models during cold regeneration.
-
-## Repository layout
-
-- `docs/PHYSICS.md`: physics and discretization
-- `include/hip_shim.h`: HIP-API to CUDA-runtime development shim
-- `src/sp_reference.cpp`: host reference solver
-- `src/sp_batched.cu`: HIP-API batched GPU solver
-- `tools/cross_check.py`: host/GPU numerical comparison
-- `tools/plot_curves.py`: charge and differential-capacitance plots
-- `tools/animate_bands.py`: band-bending and charge-density animation
-- `data/`: committed CSV, frame, plot, and animation artifacts
-
-## Model limits
-
-The model uses a 1D effective-mass approximation, an undoped channel, finite
-Si/SiO₂ barriers, and Boltzmann statistics for the classical comparison. It does
-not include sp³d⁵s* tight binding, non-parabolicity, strain, transport, or
-2D/3D gate-all-around corner effects. Results from this minimal model should not
-be presented as production-node threshold predictions.
-
-## Future directions / restart
-
-- **Activation:** resume only if the deferred INT-1 integration is explicitly
-  selected; the completed core needs no new physics for that study.
-- **Next artifact:** export a small Hamiltonian and build the missing adapter
-  for a KPM density-of-states comparison against this repo's Sturm reference.
-- **First gate:** the existing CTest suite and `DEMO.md` regeneration checks;
-  validate the exported spectrum against the Sturm reference before comparing
-  density-of-states results.
+[docs/PHYSICS.md](docs/PHYSICS.md) documents the equations and discretization. [DEMO.md](DEMO.md) records the numerical reproduction and demo outputs.

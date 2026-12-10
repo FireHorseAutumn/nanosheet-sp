@@ -82,3 +82,9 @@ Si/SiO₂ barriers, and Boltzmann statistics for the classical comparison. It do
 not include sp³d⁵s* tight binding, non-parabolicity, strain, transport, or
 2D/3D gate-all-around corner effects. Results from this minimal model should not
 be presented as production-node threshold predictions.
+
+## Future work
+
+A KPM comparison needs a small Hamiltonian export and an adapter. Validate the
+exported spectrum against this repository's Sturm reference before comparing
+density-of-states results.

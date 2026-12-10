@@ -24,10 +24,12 @@ python3 tools/plot_curves.py data/results_ref.csv
 python3 tools/animate_bands.py data/frames_ref
 ```
 
-The verified 2026-10-17 regeneration converged at all 61 gate-bias points in
-both models. Quantum sheet charge matched at stored precision; classical sheet
-charge differed by at most `8.882e-7` relative, energies by `1.000002e-12 eV`,
-and frames by `2.044846e-10` normalized.
+The verified 2026-12-10 regeneration converged at all 61 gate-bias points in
+both models. Every host/GPU CSV and frame matched the 2026-11-08 numerical
+artifacts byte-for-byte. Quantum sheet charge matched at stored precision;
+classical sheet charge differed by at most `3.591e-7` relative, energies by
+`1.000e-11 eV`, and frames by `1.998e-10` normalized. The PNG and GIF were
+regenerated from those exact data with Matplotlib 3.11.2.
 
 ## Demo outputs
 
@@ -42,7 +44,7 @@ and frames by `2.044846e-10` normalized.
    classical charge peaks at the interface. The Delta2/Delta4 subband ladders
    reflect the silicon valley masses and degeneracies.
 3. **Threshold-shift references:** the minimal undoped model gives
-   `Delta V=32.59 mV` near `Ns=10¹² cm⁻²` and `68.36 mV` near `10¹³ cm⁻²`.
+   `Delta V=33.24 mV` at `Ns=10¹² cm⁻²` and `89.44 mV` at `10¹³ cm⁻²`.
    These values are specific to the stated effective-mass model.
 
 ## Portability check

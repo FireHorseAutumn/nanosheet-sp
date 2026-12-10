@@ -51,3 +51,9 @@ add_test(
           ${CMAKE_CURRENT_SOURCE_DIR}/data/frames_ref
           ${CMAKE_CURRENT_SOURCE_DIR}/data/frames_gpu
 )
+add_test(
+  NAME regress_check
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/regress_check.py
+          $<TARGET_FILE:sp_reference>
+          ${CMAKE_CURRENT_SOURCE_DIR}/data/results_ref.csv
+)

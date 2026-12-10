@@ -26,9 +26,9 @@
 
 namespace sp {
 
-constexpr double H2_2M0 = 0.0380998;       // hbar^2/(2 m0) [eV nm^2]
-constexpr double KB_EV  = 8.617333262e-5;  // Boltzmann constant [eV/K]
-constexpr double QE0    = 18.0951279;      // q/eps0 [V nm]
+constexpr double H2_2M0 = 0.0380998211;      // hbar^2/(2 m0) [eV nm^2]
+constexpr double KB_EV  = 8.617333262145e-5; // Boltzmann constant [eV/K]
+constexpr double QE0    = 18.09512818;       // q/eps0 [V nm]
 constexpr double PI     = 3.14159265358979323846;
 
 struct Params {
@@ -347,6 +347,14 @@ inline int scf_solve(const Params& P, const double* Ec, const double* eps_h,
                            double* E_out, double* psi_out,
                            Work& W, int* iters_out, double* max_arg_out) {
     int N = P.N, M = N - 2;
+    // Fixed capacity: E/Nsub hold 2*nsub <= 8 slots and W.psi has 8 rows
+    // (the GPU kernel's two inverse-iteration waves also assume nsub == 4).
+    // Reject out-of-contract nsub instead of overflowing the slots.
+    if (P.nsub < 1 || P.nsub > 4) {
+        *iters_out = 0;
+        if (max_arg_out) *max_arg_out = 0.0;
+        return 0;
+    }
     for (int j = 0; j < N; ++j) phi[j] = vg;
 
     // The Poisson matrix is constant for a fixed eps_h: build and factor it
@@ -447,11 +455,18 @@ inline int scf_solve(const Params& P, const double* Ec, const double* eps_h,
     }
 
     if (E_out) for (int s = 0; s < 8; ++s) E_out[s] = E[s];
-    if (psi_out)
-        for (int s = 0; s < 8; ++s)
-            for (int j = 0; j < N; ++j)
-                psi_out[s * N + j] = W.psi[s * N + j];
-    *iters_out = it;
+    if (psi_out) {
+        if (model == MODEL_CLASSICAL) {
+            for (int s = 0; s < 8 * N; ++s) psi_out[s] = 0.0;
+        } else {
+            for (int s = 0; s < 8; ++s)
+                for (int j = 0; j < N; ++j)
+                    psi_out[s * N + j] = W.psi[s * N + j];
+        }
+    }
+    // After a non-converged loop exit it == max_iter + 1; report the number
+    // of iterations actually run, matching the GPU kernel's s_it.
+    *iters_out = (it > P.max_iter) ? P.max_iter : it;
     return converged;
 }
 

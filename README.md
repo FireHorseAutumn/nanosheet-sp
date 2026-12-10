@@ -12,8 +12,8 @@ In the default undoped, effective-mass model, the quantum calculation shifts the
 
 | Sheet density | Quantum-classical voltage shift |
 |--:|--:|
-| `Ns=10^12 cm^-2` | 32.59 mV |
-| `Ns=10^13 cm^-2` | 68.36 mV |
+| `Ns=10^12 cm^-2` | 33.24 mV |
+| `Ns=10^13 cm^-2` | 89.44 mV |
 
 Quantum charge is `17.1%` to `19.8%` below classical charge for `Vg >= 0.34 V`, and `17.1%` to `66.3%` below it over the full default sweep. The differential gate-charge capacitance is approximately 15% lower in inversion. That last quantity is the slope `q*dNs/dVg`, not an independent extraction of a series quantum capacitor.
 
@@ -26,9 +26,9 @@ The serial host solver uses Sturm-sequence bisection for eigenvalues, inverse it
 The committed host/GPU comparison found:
 
 - Quantum sheet charge equal at stored CSV precision.
-- Classical sheet charge relative difference at most `8.882e-7`.
-- Subband-energy difference at most `1.000002e-12 eV`.
-- Animation-frame difference at most `2.044846e-10` in normalized units.
+- Classical sheet charge relative difference at most `3.591e-7`.
+- Subband-energy difference at most `1.000e-11 eV`.
+- Animation-frame difference at most `1.998e-10` in normalized units.
 
 Additional tests cover analytic infinite-well limits, manufactured Thomas and Poisson solutions, charge normalization, eigenpair residuals, and convergence at every default bias point.
 
@@ -44,10 +44,14 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-CTest checks the solver and compares against committed host/GPU artifacts; it does not regenerate them. [DEMO.md](DEMO.md) gives the complete regeneration and plotting commands.
+CTest has three targets: direct solver checks, host/GPU artifact comparison, and a seven-point host sweep against the committed absolute results. The artifact comparison does not regenerate its inputs. [DEMO.md](DEMO.md) gives the complete regeneration and plotting commands.
 
 ## Model limits and documentation
 
 This is a 1D effective-mass model with an undoped channel, finite Si/SiO2 barriers, and Boltzmann statistics for the classical comparison. It omits atomistic tight binding, non-parabolicity, strain, transport, and 2D/3D corner effects. The voltage shifts are results of this minimal model, not production-node threshold predictions.
 
 [docs/PHYSICS.md](docs/PHYSICS.md) documents the equations and discretization. [DEMO.md](DEMO.md) records the numerical reproduction and demo outputs.
+
+## Future work
+
+A KPM comparison needs a small Hamiltonian export and an adapter. Validate the exported spectrum against this repository's Sturm reference before comparing density-of-states results.
